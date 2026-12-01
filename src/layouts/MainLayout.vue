@@ -6,14 +6,14 @@ import {
   Menu as IconMenu,
   User as IconUser,
   SwitchButton as IconSwitch,
-  Logout as IconLogout,
+  Close as IconLogout,
   Shop as IconShop,
   Document as IconDocument,
   Reading as IconReading,
   DataLine as IconDataLine,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { can as checkPerm } from '@/constants/permissions'
+import { canForRole } from '@/constants/permissions'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -35,8 +35,12 @@ const NAV: NavItem[] = [
   { path: '/usage', title: '用量统计', icon: IconDataLine, permission: 'usage.view' },
 ]
 
+// Depends on auth.member?.role directly — Pinia state is reactive, so the
+// menu recomputes automatically once me() populates the member. Before
+// me() runs auth.member is null → role falls back to 'viewer' (zero perms).
 const visibleNav = computed(() => {
-  return NAV.filter((n) => n.permission === null || checkPerm(n.permission))
+  const role = auth.member?.role ?? 'viewer'
+  return NAV.filter((n) => n.permission === null || canForRole(role, n.permission))
 })
 
 onMounted(async () => {

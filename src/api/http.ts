@@ -134,7 +134,8 @@ function clearTokenAndRedirect() {
   // Import lazily to avoid circular dep with router
   const current = window.location.pathname
   if (current !== '/login' && current !== '/register') {
-    window.location.href = '/login'
+    // Preserve current path so router can bounce user back after re-login.
+    window.location.href = '/login?redirect=' + encodeURIComponent(current)
   }
 }
 

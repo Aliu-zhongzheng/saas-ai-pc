@@ -52,8 +52,23 @@ export function setCurrentRole(role: Role) {
   _currentRole = role
 }
 
+/**
+ * Pure function: given a role and a permission point, answer whether the
+ * role has that permission. Reactive callers (e.g. Vue computed) should
+ * use this directly with a source role rather than the module-level
+ * _currentRole, which is mutated imperatively and doesn't trigger
+ * Vue reactivity.
+ */
+export function canForRole(role: Role, point: string): boolean {
+  const perms = ROLE_PERMISSIONS[role] ?? []
+  return perms.includes('*') || perms.includes(point)
+}
+
+/**
+ * Legacy imperative API — kept for backward compatibility.
+ * Non-reactive; does NOT trigger Vue computed re-evaluation.
+ * Prefer canForRole() in reactive contexts.
+ */
 export function can(point: string): boolean {
-  const perms = ROLE_PERMISSIONS[_currentRole] ?? []
-  if (perms.includes('*')) return true
-  return perms.includes(point)
+  return canForRole(_currentRole, point)
 }

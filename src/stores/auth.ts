@@ -4,8 +4,6 @@
 import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth'
 import type { Role, Tenant, TenantMember, User } from '@/api/types'
-import { can as checkPerm } from '@/constants/permissions'
-
 const TOKEN_KEY = 'pc_token'
 
 interface AuthState {
@@ -44,7 +42,6 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isLoggedIn: (s) => !!s.token,
     role: (s): Role | null => s.member?.role ?? null,
-    can: () => checkPerm,
   },
 
   actions: {
