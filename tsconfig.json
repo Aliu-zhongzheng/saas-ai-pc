@@ -6,9 +6,10 @@
     "types": ["vite/client"],
     "skipLibCheck": true,
 
-    "baseUrl": ".",
+    // TypeScript 7 removed baseUrl; paths must be relative (./src/*).
+    // TS 5.9 accepts both, keeping ./ form for forward compatibility.
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
 
     "moduleResolution": "bundler",
