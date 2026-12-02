@@ -268,9 +268,14 @@
         </el-radio>
       </el-radio-group>
       <div class="export-tip">单次上限：筛选 50000 行、勾选 5000 条，超限请按期段或客户拆分。</div>
+      <div v-if="exportMode === 'selection' && selection.length === 0" class="export-hint">
+        请先在列表中勾选单据
+      </div>
       <template #footer>
         <el-button @click="exportDialog = false">取消</el-button>
-        <el-button type="primary" :loading="exporting" @click="doExport">开始导出</el-button>
+        <el-button type="primary" :loading="exporting"
+          :disabled="exportMode === 'selection' && selection.length === 0"
+          @click="doExport">开始导出</el-button>
       </template>
     </el-dialog>
   </div>
@@ -671,6 +676,26 @@ const exporting = ref(false)
 async function doExport() {
   exporting.value = true
   try {
+    if (exportMode.value === 'selection') {
+      if (selection.value.length === 0) {
+        ElMessage.warning('请先勾选要导出的单据')
+        return
+      }
+    } else {
+      const probe = await listDocuments({
+        client_id: queryForm.client_id,
+        period: queryForm.period,
+        status: queryForm.status,
+        doc_type: queryForm.doc_type,
+        keyword: queryForm.keyword,
+        page: 1,
+        per_page: 1,
+      })
+      if ((probe.total ?? 0) === 0) {
+        ElMessage.warning('当前筛选条件下没有可导出的单据')
+        return
+      }
+    }
     const p: ExportPayload = exportMode.value === 'selection'
       ? { mode: 'selection', document_ids: selection.value.map((r) => r.id) }
       : { mode: 'filter', client_id: queryForm.client_id, period: queryForm.period,
@@ -808,6 +833,13 @@ onMounted(() => {
   margin-top: 12px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  line-height: 1.5;
+}
+
+.export-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
   line-height: 1.5;
 }
 </style>
