@@ -13,7 +13,7 @@
           {{ STATUS_LABELS[current.status] }}
         </el-tag>
       </div>
-      <div class="drawer-disclaimer">AI 解析结果仅供人工复核参考，不构成财税建议</div>
+      <div class="drawer-disclaimer">{{ AI_DISCLAIMER }}</div>
     </template>
 
     <div v-loading="loading" class="drawer-body">
@@ -202,6 +202,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import { canForRole } from '../constants/permissions'
+import { AI_DISCLAIMER } from '../constants/disclaimer'
 import { useAuthStore } from '../stores/auth'
 import {
   fetchDocumentFile,
