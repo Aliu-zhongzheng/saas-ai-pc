@@ -1,0 +1,11 @@
+# Normalize line endings: store LF in the index and check out LF on every platform.
+* text=auto eol=lf
+
+# Binary assets: never attempt text diff or eol conversion.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.xlsx binary
+*.pdf binary
