@@ -1,0 +1,633 @@
+<template>
+  <el-drawer
+    :model-value="modelValue"
+    size="min(1180px, 72%)"
+    :title="currentFile?.file_name ?? '单据详情'"
+    @close="handleClose"
+  >
+    <!-- 状态徽标 + 免责声明 -->
+    <template #header>
+      <div class="drawer-header">
+        <span class="drawer-title">{{ currentFile?.file_name ?? '单据详情' }}</span>
+        <el-tag v-if="current" :type="STATUS_TAG_TYPE[current.status]" effect="light" size="small">
+          {{ STATUS_LABELS[current.status] }}
+        </el-tag>
+      </div>
+      <div class="drawer-disclaimer">AI 解析结果仅供人工复核参考，不构成财税建议</div>
+    </template>
+
+    <div v-loading="loading" class="drawer-body">
+      <el-row :gutter="16">
+        <!-- 左栏：原件预览 -->
+        <el-col :xs="24" :md="12">
+          <div class="panel-title">原件预览</div>
+          <div class="preview-area" v-loading="fileLoading">
+            <!-- 图片 -->
+            <img
+              v-if="isImage && blobUrl"
+              :src="blobUrl"
+              class="preview-image"
+              :alt="currentFile?.file_name ?? ''"
+            />
+            <!-- PDF iframe 真预览 -->
+            <iframe
+              v-else-if="isPdf && blobUrl"
+              :src="blobUrl"
+              class="preview-pdf"
+              title="PDF 预览"
+            />
+            <!-- PDF 加载中占位 -->
+            <div v-else-if="isPdf" class="preview-placeholder">
+              <el-icon :size="48" color="#909399"><Document /></el-icon>
+              <div class="placeholder-text">PDF 文件加载中…</div>
+            </div>
+            <!-- XML 结构化提示 -->
+            <div v-else-if="isXml" class="preview-placeholder">
+              <el-icon :size="48" color="#909399"><Document /></el-icon>
+              <div class="placeholder-title">电子发票 XML（结构化数据，无版式原件）</div>
+              <div class="placeholder-text">该文件只含字段与签名，不含票面版式。请以下方「解析结果」为准核对；如需查看原始票面，请向客户索取 OFD 或 PDF 版式文件。</div>
+              <el-button type="primary" size="small" :disabled="!blobUrl" @click="handleDownload">
+                下载文件
+              </el-button>
+            </div>
+            <!-- OFD 提示 -->
+            <div v-else-if="isOfd" class="preview-placeholder">
+              <el-icon :size="48" color="#909399"><Document /></el-icon>
+              <div class="placeholder-title">OFD 版式文档</div>
+              <div class="placeholder-text">当前版本不支持在线预览，请下载后用 OFD 阅读器打开。</div>
+              <el-button type="primary" size="small" :disabled="!blobUrl" @click="handleDownload">
+                下载文件
+              </el-button>
+            </div>
+            <!-- 其他格式兜底 -->
+            <div v-else class="preview-placeholder">
+              <el-icon :size="48" color="#909399"><Document /></el-icon>
+              <div class="placeholder-text">当前版本不支持在线预览</div>
+              <el-button type="primary" size="small" :disabled="!blobUrl" @click="handleDownload">
+                下载文件
+              </el-button>
+            </div>
+          </div>
+        </el-col>
+
+        <!-- 右栏：解析结果 + 勾稽 + 风险 + 时间线 -->
+        <el-col :xs="24" :md="12">
+          <!-- 解析结果 -->
+          <div class="panel-title">解析结果</div>
+          <el-descriptions :column="1" label-width="104px" border size="small">
+            <el-descriptions-item label="发票号码">
+              <span class="mono-break">{{ displayInvoiceNo }}</span>
+              <el-alert
+                v-if="parse?.invoice_no_canonical === false"
+                type="warning"
+                :closable="false"
+                show-icon
+                title="票号非标准 20 位，可能识别丢位或非标准票据，请人工核对"
+                class="invoice-warning"
+              />
+            </el-descriptions-item>
+            <el-descriptions-item label="开票日期">{{ fmtDate(parse?.invoice_date) }}</el-descriptions-item>
+            <el-descriptions-item label="金额（不含税）">{{ fmtAmount(parse?.amount) }}</el-descriptions-item>
+            <el-descriptions-item label="税额">{{ fmtAmount(parse?.tax_amount) }}</el-descriptions-item>
+            <el-descriptions-item label="税率">{{ fmtTaxRate(parse?.tax_rate) }}</el-descriptions-item>
+            <el-descriptions-item label="对方单位">{{ nvl(parse?.counterparty) }}</el-descriptions-item>
+            <el-descriptions-item label="品名">{{ nvl(parse?.item_name) }}</el-descriptions-item>
+            <el-descriptions-item label="置信度">{{ fmtConfidence(parse?.ocr_confidence) }}</el-descriptions-item>
+            <el-descriptions-item label="解析来源">{{ nvl(parse?.source) }}</el-descriptions-item>
+          </el-descriptions>
+
+          <!-- 勾稽诊断 -->
+          <div class="panel-title">勾稽诊断</div>
+          <div v-if="checks.length === 0" class="empty-hint">无勾稽记录</div>
+          <div v-else class="check-list">
+            <el-tag
+              v-for="(c, i) in checks"
+              :key="i"
+              :type="c.pass ? 'success' : 'danger'"
+              effect="light"
+              class="check-tag"
+            >
+              {{ c.pass ? (c.message ?? '勾稽通过') : `勾稽异常 Δ=${c.delta}` }}
+            </el-tag>
+          </div>
+
+          <!-- 风险标记 -->
+          <div class="panel-title">风险标记</div>
+          <el-alert
+            v-if="flagsError"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="风险标记加载失败，请刷新后重试"
+          />
+          <div v-else-if="!flagsLoaded" class="empty-hint">加载中…</div>
+          <div v-else-if="flags.length > 0">
+            <div v-for="f in flags" :key="f.id" class="risk-item">
+              <div class="risk-head">
+                <el-tag :type="severityTag(f.severity)" size="small">{{ f.severity }} 级</el-tag>
+                <span class="risk-rule">{{ f.rule_code }}</span>
+                <el-tag :type="FLAG_STATUS_TAG[f.status]" size="small">{{ FLAG_STATUS_TEXT[f.status] }}</el-tag>
+              </div>
+              <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
+              <div class="risk-line"><span class="risk-label">命中内容</span>{{ nvl(f.matched_content) }}</div>
+            </div>
+          </div>
+          <div v-else class="empty-hint">无风险标记</div>
+
+          <!-- 事件时间线 -->
+          <template v-if="events.length > 0">
+            <div class="panel-title">事件时间线</div>
+            <el-timeline>
+              <el-timeline-item
+                v-for="e in events"
+                :key="e.id"
+                :timestamp="formatDateTime(e.created_at)"
+                placement="top"
+              >
+                {{ e.action_label ?? e.action }}
+              </el-timeline-item>
+            </el-timeline>
+          </template>
+        </el-col>
+      </el-row>
+    </div>
+
+    <!-- Footer 复核按钮 -->
+    <template #footer>
+      <div class="drawer-footer">
+        <el-button v-if="current" @click="handleClose">关闭</el-button>
+        <template v-if="current">
+          <el-button
+            v-if="current.status === 3"
+            type="primary"
+            :loading="reviewing"
+            @click="handleReview"
+          >
+            确认复核
+          </el-button>
+          <el-button
+            v-else-if="current.status === 5"
+            disabled
+          >
+            已复核<span v-if="reviewedAtText"> · {{ reviewedAtText }}</span>
+          </el-button>
+          <el-button
+            v-else-if="current.status === 4"
+            type="warning"
+            :loading="reparsing"
+            @click="handleReparse"
+          >
+            重新解析
+          </el-button>
+          <el-button v-else disabled>解析中，请稍候</el-button>
+        </template>
+      </div>
+    </template>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Document } from '@element-plus/icons-vue'
+import {
+  fetchDocumentFile,
+  getDocumentDetail,
+  listRiskFlags,
+  parseOne,
+  reviewDocument,
+} from '../api/documents'
+import type {
+  DocumentItem,
+  DocumentParse,
+  DocumentUploadEvent,
+  IntegrityCheck,
+  RiskFlag,
+} from '../api/types'
+
+// ---------------------------------------------------------------------------
+// Props / Emits
+// ---------------------------------------------------------------------------
+const props = defineProps<{
+  modelValue: boolean
+  documentId: number | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', v: boolean): void
+  (e: 'reviewed'): void
+}>()
+
+// ---------------------------------------------------------------------------
+// 状态映射（与 DocumentsView 保持一致）
+// ---------------------------------------------------------------------------
+const STATUS_LABELS: Record<number, string> = {
+  1: '待解析',
+  2: '解析中',
+  3: '已解析',
+  4: '解析失败',
+  5: '已复核',
+}
+
+const STATUS_TAG_TYPE: Record<number, 'info' | 'primary' | 'success' | 'danger' | 'warning'> = {
+  1: 'info',
+  2: 'primary',
+  3: 'success',
+  4: 'danger',
+  5: 'warning',
+}
+
+const FLAG_STATUS_TEXT: Record<number, string> = {
+  1: '待处理',
+  2: '已确认',
+  3: '已忽略',
+}
+
+const FLAG_STATUS_TAG: Record<number, 'info' | 'danger' | 'primary'> = {
+  1: 'info',
+  2: 'danger',
+  3: 'primary',
+}
+
+// ---------------------------------------------------------------------------
+// 内部状态
+// ---------------------------------------------------------------------------
+const loading = ref(false)
+const fileLoading = ref(false)
+const reviewing = ref(false)
+const reparsing = ref(false)
+
+const current = ref<DocumentItem | null>(null)
+const parse = ref<DocumentParse | null>(null)
+const events = ref<DocumentUploadEvent[]>([])
+const flags = ref<RiskFlag[]>([])
+const flagsLoaded = ref(false)
+const flagsError = ref(false)
+
+const blobUrl = ref<string | null>(null)
+
+// ---------------------------------------------------------------------------
+// 计算属性
+// ---------------------------------------------------------------------------
+const currentFile = computed(() => current.value)
+const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
+const reviewedAtText = computed(() => {
+  // DocumentItem 没有 reviewed_at 字段，这里留空；
+  // 如后端后续返回可在 DocumentItem 追加后接入。
+  return ''
+})
+
+const isImage = computed(() => {
+  const ext = current.value?.file_ext?.toLowerCase() ?? ''
+  return ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)
+})
+
+const isPdf = computed(() => {
+  return (current.value?.file_ext?.toLowerCase() ?? '') === 'pdf'
+})
+
+const isXml = computed(() => {
+  return (current.value?.file_ext?.toLowerCase() ?? '') === 'xml'
+})
+
+const isOfd = computed(() => {
+  return (current.value?.file_ext?.toLowerCase() ?? '') === 'ofd'
+})
+
+const displayInvoiceNo = computed(() => parse.value?.invoice_no ?? '—')
+
+// ---------------------------------------------------------------------------
+// 显示辅助（强制容忍 null）
+// ---------------------------------------------------------------------------
+function nvl(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—'
+  return String(v)
+}
+
+function fmtAmount(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—'
+  return Number(v).toFixed(2)
+}
+
+function fmtTaxRate(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—'
+  return `${v}%`
+}
+
+function fmtConfidence(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—'
+  // 后端可能返回 0~1 或 0~100，这里统一按百分比
+  const pct = v <= 1 ? v * 100 : v
+  return `${pct.toFixed(1)}%`
+}
+
+function truncate(s: string | null | undefined, len: number): string {
+  if (!s) return '—'
+  return s.length > len ? s.slice(0, len) + '…' : s
+}
+
+function fmtDate(v: string | null | undefined): string {
+  if (!v) return '—'
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return String(v)
+  const pad = (n: number) => n.toString().padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function severityTag(severity: number): 'info' | 'warning' | 'danger' {
+  if (severity === 1) return 'info'
+  if (severity === 2) return 'warning'
+  if (severity >= 3) return 'danger'
+  return 'info'
+}
+
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const pad = (n: number) => n.toString().padStart(2, '0')
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Blob URL 管理
+// ---------------------------------------------------------------------------
+function revokeBlob() {
+  if (blobUrl.value) {
+    URL.revokeObjectURL(blobUrl.value)
+    blobUrl.value = null
+  }
+}
+
+async function loadFile(id: number) {
+  revokeBlob()
+  fileLoading.value = true
+  try {
+    const blob = await fetchDocumentFile(id)
+    blobUrl.value = URL.createObjectURL(blob)
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '加载原件失败'
+    ElMessage.error(msg)
+  } finally {
+    fileLoading.value = false
+  }
+}
+
+function handleDownload() {
+  if (!blobUrl.value || !current.value) return
+  const a = document.createElement('a')
+  a.href = blobUrl.value
+  a.download = current.value.file_name
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+}
+
+// ---------------------------------------------------------------------------
+// 数据加载
+// ---------------------------------------------------------------------------
+async function loadDetail(id: number) {
+  loading.value = true
+  flagsLoaded.value = false
+  flagsError.value = false
+  try {
+    const detail = await getDocumentDetail(id)
+    current.value = detail.document
+    parse.value = detail.parse
+    events.value = detail.events ?? []
+
+    // 风险标记独立请求（不阻塞主详情展示）
+    listRiskFlags(id)
+      .then((r) => {
+        flags.value = r.flags ?? []
+        flagsLoaded.value = true
+      })
+      .catch(() => {
+        flags.value = []
+        flagsError.value = true
+        flagsLoaded.value = true
+      })
+
+    // 原件
+    await loadFile(id)
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '加载详情失败'
+    ElMessage.error(msg)
+  } finally {
+    loading.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// watch / 生命周期
+// ---------------------------------------------------------------------------
+watch(
+  () => [props.modelValue, props.documentId] as const,
+  ([visible, id], [prevVisible]) => {
+    if (visible && id !== null && id !== undefined) {
+      loadDetail(id)
+    }
+    // visible 从 true → false 时也需要清理 blob
+    if (!visible && prevVisible) {
+      revokeBlob()
+    }
+  },
+)
+
+onBeforeUnmount(() => {
+  revokeBlob()
+})
+
+// ---------------------------------------------------------------------------
+// 事件处理
+// ---------------------------------------------------------------------------
+function handleClose() {
+  revokeBlob()
+  emit('update:modelValue', false)
+}
+
+async function handleReview() {
+  if (!current.value) return
+  reviewing.value = true
+  try {
+    await reviewDocument(current.value.id)
+    ElMessage.success('复核成功')
+    emit('reviewed')
+    handleClose()
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '复核失败'
+    ElMessage.error(msg)
+  } finally {
+    reviewing.value = false
+  }
+}
+
+async function handleReparse() {
+  if (!current.value) return
+  reparsing.value = true
+  try {
+    await parseOne(current.value.id)
+    ElMessage.success('已重新提交解析')
+    // 重新拉取详情，刷新按钮状态
+    await loadDetail(current.value.id)
+    emit('reviewed') // 复用 reviewed 触发父列表刷新
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '重新解析失败'
+    ElMessage.error(msg)
+  } finally {
+    reparsing.value = false
+  }
+}
+</script>
+
+<style scoped>
+.drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.drawer-disclaimer {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
+
+.drawer-body {
+  padding: 4px 4px 0;
+  height: calc(100% - 110px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  margin: 16px 0 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--el-color-primary);
+}
+
+.panel-title:first-child {
+  margin-top: 4px;
+}
+
+.preview-area {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  min-height: 400px;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+  background: #fafafa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-image {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.preview-pdf {
+  width: 100%;
+  height: calc(100vh - 260px);
+  min-height: 420px;
+  border: 0;
+  background: #fff;
+}
+
+.preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px;
+}
+
+.placeholder-text {
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.placeholder-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.empty-hint {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  padding: 8px 0;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.check-tag {
+  font-size: 12px;
+}
+
+.invoice-warning {
+  margin-top: 6px;
+}
+
+.mono-break {
+  word-break: break-all;
+}
+
+.risk-item {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.risk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.risk-rule {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.risk-line {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.risk-label {
+  color: var(--el-text-color-secondary);
+  margin-right: 6px;
+}
+
+.drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>
