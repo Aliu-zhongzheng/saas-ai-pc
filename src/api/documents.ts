@@ -2,9 +2,11 @@ import { request } from './http'
 import type {
   DocumentDetailPayload,
   DocumentItem,
+  ExportPayload,
   Paginated,
   ParseBatchResult,
   RiskFlagPayload,
+  RiskFlagReviewResult,
   UploadSummary,
 } from './types'
 
@@ -49,4 +51,15 @@ export function reviewDocument(id: number) {
 
 export function fetchDocumentFile(id: number) {
   return request.getBlob(`/documents/${id}/file`)
+}
+
+export function reviewRiskFlag(id: number, flagId: number, status: 2 | 3, remark?: string) {
+  return request.put<RiskFlagReviewResult>(`/documents/${id}/risk-flags/${flagId}`, {
+    status,
+    ...(remark !== undefined ? { remark } : {}),
+  })
+}
+
+export function exportDocuments(p: ExportPayload) {
+  return request.postBlob('/documents/export', p)
 }

@@ -162,4 +162,27 @@ export const request = {
       .get(url, { responseType: 'blob' })
       .then((resp: AxiosResponse) => resp.data as Blob)
   },
+
+  // POST blob — for Excel export. Handles content-disposition parsing + error envelope in blob.
+  postBlob(url: string, body?: unknown): Promise<{ blob: Blob; filename: string }> {
+    return service.post(url, body, { responseType: 'blob' })
+      .then((resp: AxiosResponse) => {
+        const cd = String(resp.headers['content-disposition'] ?? '')
+        const m = /filename\*=UTF-8''([^;]+)/.exec(cd) || /filename="?([^";]+)"?/.exec(cd)
+        let filename = 'export.xlsx'
+        if (m?.[1]) { try { filename = decodeURIComponent(m[1]) } catch { filename = m[1] } }
+        return { blob: resp.data as Blob, filename }
+      })
+      .catch(async (e: any) => {
+        // blob 模式下错误体也是 Blob，必须转文本才能读到后端 message
+        if (e?.response?.data instanceof Blob) {
+          try {
+            const t = await e.response.data.text()
+            const j = JSON.parse(t)
+            if (j?.message) e.message = j.message
+          } catch { /* keep original */ }
+        }
+        throw e
+      })
+  },
 }

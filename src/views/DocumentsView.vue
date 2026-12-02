@@ -106,6 +106,7 @@
           </el-button>
         </div>
         <div class="toolbar-right">
+          <el-button v-if="canExport" :loading="exporting" @click="exportDialog = true">导出</el-button>
           <el-button :loading="listLoading" @click="loadList">刷新</el-button>
         </div>
       </div>
@@ -257,6 +258,21 @@
       :document-id="detailId"
       @reviewed="loadList"
     />
+
+    <!-- 导出对话框 -->
+    <el-dialog v-model="exportDialog" title="导出 Excel" width="440px" top="8vh" append-to-body>
+      <el-radio-group v-model="exportMode">
+        <el-radio value="filter">按当前筛选（共 {{ pagination.total }} 条）</el-radio>
+        <el-radio value="selection" :disabled="selection.length === 0">
+          仅导出已选（{{ selection.length }} 条）
+        </el-radio>
+      </el-radio-group>
+      <div class="export-tip">单次上限：筛选 50000 行、勾选 5000 条，超限请按期段或客户拆分。</div>
+      <template #footer>
+        <el-button @click="exportDialog = false">取消</el-button>
+        <el-button type="primary" :loading="exporting" @click="doExport">开始导出</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -266,16 +282,22 @@ import { ElMessage } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { listClients, type ClientBrief } from '../api/clients'
 import {
+  exportDocuments,
   listDocuments,
   parseDocuments,
   parseOne,
   uploadDocuments,
   type DocumentQuery,
 } from '../api/documents'
-import type { DocumentItem, UploadItemStatus, UploadSummary } from '../api/types'
+import type { DocumentItem, ExportPayload, UploadItemStatus, UploadSummary } from '../api/types'
 import { resolveUploadHint } from '../utils/uploadHint'
 import type { UploadFile } from 'element-plus'
 import DocumentDetailDrawer from '../components/DocumentDetailDrawer.vue'
+import { canForRole } from '../constants/permissions'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+const canExport = computed(() => canForRole(auth.role ?? 'viewer', 'export.run'))
 
 // el-table slot 传入的 row 是 DefaultRow，构造 UploadItem 给 resolveUploadHint 保持穷举断言有效。
 function hintForUploadRow(row: SlotRow) {
@@ -639,6 +661,35 @@ function openDetail(row: DocumentItem) {
 }
 
 // ---------------------------------------------------------------------------
+// Excel 导出
+// ---------------------------------------------------------------------------
+
+const exportDialog = ref(false)
+const exportMode = ref<'filter' | 'selection'>('filter')
+const exporting = ref(false)
+
+async function doExport() {
+  exporting.value = true
+  try {
+    const p: ExportPayload = exportMode.value === 'selection'
+      ? { mode: 'selection', document_ids: selection.value.map((r) => r.id) }
+      : { mode: 'filter', client_id: queryForm.client_id, period: queryForm.period,
+          status: queryForm.status, doc_type: queryForm.doc_type, keyword: queryForm.keyword }
+    const { blob, filename } = await exportDocuments(p)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = filename; a.click()
+    URL.revokeObjectURL(url)
+    exportDialog.value = false
+    ElMessage.success('导出完成，已开始下载')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // init
 // ---------------------------------------------------------------------------
 
@@ -751,5 +802,12 @@ onMounted(() => {
 
 .hint-danger {
   color: var(--el-color-danger);
+}
+
+.export-tip {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.5;
 }
 </style>

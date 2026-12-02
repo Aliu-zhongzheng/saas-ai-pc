@@ -130,6 +130,17 @@
               </div>
               <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
               <div class="risk-line"><span class="risk-label">命中内容</span>{{ nvl(f.matched_content) }}</div>
+              <div class="risk-actions">
+                <template v-if="f.status === 1 && canReview">
+                  <el-button size="small" type="primary" :loading="flagBusy === f.id"
+                             @click="handleFlagReview(f, 2)">确认风险</el-button>
+                  <el-button size="small" :loading="flagBusy === f.id"
+                             @click="handleFlagReview(f, 3)">忽略</el-button>
+                </template>
+                <span v-else-if="f.status !== 1" class="risk-handled">
+                  {{ formatDateTime(f.handled_at) }}<template v-if="f.remark"> · {{ f.remark }}</template>
+                </span>
+              </div>
             </div>
           </div>
           <div v-else class="empty-hint">无风险标记</div>
@@ -190,12 +201,15 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
+import { canForRole } from '../constants/permissions'
+import { useAuthStore } from '../stores/auth'
 import {
   fetchDocumentFile,
   getDocumentDetail,
   listRiskFlags,
   parseOne,
   reviewDocument,
+  reviewRiskFlag,
 } from '../api/documents'
 import type {
   DocumentItem,
@@ -204,6 +218,9 @@ import type {
   IntegrityCheck,
   RiskFlag,
 } from '../api/types'
+
+const auth = useAuthStore()
+const canReview = computed(() => canForRole(auth.role ?? 'viewer', 'document.review'))
 
 // ---------------------------------------------------------------------------
 // Props / Emits
@@ -263,6 +280,7 @@ const events = ref<DocumentUploadEvent[]>([])
 const flags = ref<RiskFlag[]>([])
 const flagsLoaded = ref(false)
 const flagsError = ref(false)
+const flagBusy = ref<number>(0)
 
 const blobUrl = ref<string | null>(null)
 
@@ -272,9 +290,7 @@ const blobUrl = ref<string | null>(null)
 const currentFile = computed(() => current.value)
 const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
 const reviewedAtText = computed(() => {
-  // DocumentItem 没有 reviewed_at 字段，这里留空；
-  // 如后端后续返回可在 DocumentItem 追加后接入。
-  return ''
+  return formatDateTime(current.value?.reviewed_at)
 })
 
 const isImage = computed(() => {
@@ -481,6 +497,26 @@ async function handleReparse() {
     reparsing.value = false
   }
 }
+
+async function handleFlagReview(f: RiskFlag, status: 2 | 3) {
+  if (!current.value || flagBusy.value) return
+  flagBusy.value = f.id
+  try {
+    const r = await reviewRiskFlag(current.value.id, f.id, status)
+    if (r.reopened) {
+      ElMessage.warning('单据已复核，风险处置变更后已退回待复核')
+      await loadDetail(current.value.id)
+    } else {
+      const i = flags.value.findIndex((x) => x.id === f.id)
+      if (i >= 0) flags.value[i] = { ...flags.value[i], ...r.flag }
+      ElMessage.success(status === 2 ? '已确认风险' : '已忽略风险')
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '风险处理失败')
+  } finally {
+    flagBusy.value = 0
+  }
+}
 </script>
 
 <style scoped>
@@ -623,6 +659,18 @@ async function handleReparse() {
 .risk-label {
   color: var(--el-text-color-secondary);
   margin-right: 6px;
+}
+
+.risk-actions {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.risk-handled {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .drawer-footer {

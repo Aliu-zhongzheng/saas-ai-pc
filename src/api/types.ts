@@ -166,14 +166,36 @@ export interface RiskFlag {
   id: number
   rule_code: string
   severity: number
-  source: string | null
+  source: number | null
   matched_field: string | null
   matched_content: string | null
   status: RiskFlagStatus
+  handled_at?: string | null
+  remark?: string | null
   created_at: string | null
+}
+
+export interface RiskFlagReviewResult {
+  flag: RiskFlag
+  risk_level: number
+  risk_flag_count: number
+  from_status: number
+  to_status: number
+  idempotent?: boolean
+  reopened?: boolean
 }
 
 export interface RiskFlagPayload {
   summary: { risk_level: number; risk_flag_count: number }
   flags: RiskFlag[]
+}
+
+export interface ExportPayload {
+  mode: 'filter' | 'selection'
+  client_id?: number
+  period?: string
+  status?: number
+  doc_type?: string
+  keyword?: string
+  document_ids?: number[]
 }
