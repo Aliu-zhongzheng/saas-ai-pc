@@ -11,6 +11,7 @@ import {
   Document as IconDocument,
   Reading as IconReading,
   DataLine as IconDataLine,
+  Setting as IconSetting,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { canForRole } from '@/constants/permissions'
@@ -33,6 +34,7 @@ const NAV: NavItem[] = [
   { path: '/documents', title: '单据管理', icon: IconDocument, permission: 'document.view' },
   { path: '/kb', title: '知识库', icon: IconReading, permission: 'kb.view' },
   { path: '/usage', title: '用量统计', icon: IconDataLine, permission: 'usage.view' },
+  { path: '/settings', title: '租户与额度', icon: IconSetting, permission: 'tenant.view' },
 ]
 
 // Depends on auth.member?.role directly — Pinia state is reactive, so the

@@ -50,6 +50,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/UsageView.vue'),
         meta: { title: '用量统计', permission: 'usage.view' },
       },
+      {
+        path: 'settings',
+        name: 'settings',
+        component: () => import('@/views/SettingsView.vue'),
+        meta: { title: '租户与额度', permission: 'tenant.view' },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },
