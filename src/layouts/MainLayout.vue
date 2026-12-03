@@ -15,6 +15,7 @@ import {
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { canForRole } from '@/constants/permissions'
+import PlanExpiryBanner from '@/components/PlanExpiryBanner.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -151,6 +152,7 @@ function tenantLabel(t: { name: string; short_name?: string | null }) {
       </el-header>
 
       <el-main class="main-content">
+        <PlanExpiryBanner class="expiry-banner" />
         <router-view />
       </el-main>
     </el-container>
