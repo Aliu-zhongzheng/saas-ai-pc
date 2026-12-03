@@ -117,14 +117,17 @@
 
     <!-- 表格 -->
     <el-card shadow="never" class="table-card">
-      <el-table
-        :data="items"
-        v-loading="listLoading"
-        row-key="id"
-        @selection-change="handleSelectionChange"
-        @row-click="openDetail"
-        empty-text="暂无数据"
-      >
+      <div class="table-scroll-wrap">
+        <el-table
+          :data="items"
+          v-loading="listLoading"
+          row-key="id"
+          @selection-change="handleSelectionChange"
+          @row-click="openDetail"
+          empty-text="暂无数据"
+          style="width: 100%"
+          :style="{ minWidth: wide ? '1360px' : '1080px' }"
+        >
         <el-table-column type="selection" width="48" />
         <el-table-column label="文件名" min-width="220">
           <template #default="{ row }">
@@ -165,17 +168,17 @@
             {{ row.invoice_no ?? '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="大小" width="100">
+        <el-table-column v-if="wide" label="大小" width="100">
           <template #default="{ row }">
             {{ formatFileSize(row.file_size) }}
           </template>
         </el-table-column>
-        <el-table-column label="上传时间" width="160">
+        <el-table-column v-if="wide" label="上传时间" width="160">
           <template #default="{ row }">
             {{ formatDateTime(row.created_at) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column label="操作" width="120" :fixed="wide ? 'right' : false">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -189,6 +192,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
 
       <!-- 分页 -->
       <div class="pagination-bar">
@@ -285,7 +289,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { listClients, type ClientBrief } from '../api/clients'
@@ -718,12 +722,41 @@ async function doExport() {
 }
 
 // ---------------------------------------------------------------------------
-// init
+// Init + narrow-screen adaptive layout
 // ---------------------------------------------------------------------------
 
+// 窄屏判定：< 1280px 视为窄屏，此时让操作列失去 fixed 随表滚动，
+// 同时隐藏信息密度最低的两列，避免固定列浮盖正文。
+const wide = ref(true)
+
+function applyWide(mq: MediaQueryList | MediaQueryListEvent) {
+  wide.value = mq.matches
+}
+
+let mediaQueryList: MediaQueryList | null = null
+
 onMounted(() => {
+  mediaQueryList = window.matchMedia('(min-width: 1280px)')
+  applyWide(mediaQueryList)
+  // 兼容老浏览器：有 addEventListener 就用它，否则 fallback 到 addListener
+  if (typeof mediaQueryList.addEventListener === 'function') {
+    mediaQueryList.addEventListener('change', applyWide)
+  } else if (typeof mediaQueryList.addListener === 'function') {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    mediaQueryList.addListener(applyWide)
+  }
   loadClients()
   loadList()
+})
+
+onBeforeUnmount(() => {
+  if (!mediaQueryList) return
+  if (typeof mediaQueryList.removeEventListener === 'function') {
+    mediaQueryList.removeEventListener('change', applyWide)
+  } else if (typeof mediaQueryList.removeListener === 'function') {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    mediaQueryList.removeListener(applyWide)
+  }
 })
 </script>
 
@@ -804,6 +837,10 @@ onMounted(() => {
 .muted {
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+
+.table-scroll-wrap {
+  overflow-x: auto;
 }
 
 .pagination-bar {
