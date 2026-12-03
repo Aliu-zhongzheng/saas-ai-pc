@@ -1,5 +1,8 @@
 <template>
   <div class="usage-view" v-if="canView">
+    <!-- 接口返回 403 的兜底空态 -->
+    <el-empty v-if="forbidden" description="无权限查看用量" class="no-perm" />
+    <template v-else>
     <!-- 顶部筛选 -->
     <el-card shadow="never" class="filter-card">
       <el-form :inline="true" class="filter-form">
@@ -31,19 +34,19 @@
       <div class="kpi-grid">
         <div class="kpi-item">
           <div class="kpi-label">调用次数</div>
-          <div class="kpi-value">{{ formatInt(summary.totals.calls) }}</div>
+          <div class="kpi-value">{{ summaryLoaded ? formatInt(summary.totals.calls) : '—' }}</div>
         </div>
         <div class="kpi-item">
           <div class="kpi-label">总 Token</div>
-          <div class="kpi-value">{{ formatInt(summary.totals.total_tokens) }}</div>
+          <div class="kpi-value">{{ summaryLoaded ? formatInt(summary.totals.total_tokens) : '—' }}</div>
         </div>
         <div class="kpi-item">
           <div class="kpi-label">计费 Token</div>
-          <div class="kpi-value">{{ formatInt(summary.totals.billed_tokens) }}</div>
+          <div class="kpi-value">{{ summaryLoaded ? formatInt(summary.totals.billed_tokens) : '—' }}</div>
         </div>
         <div class="kpi-item">
           <div class="kpi-label">费用（元）</div>
-          <div class="kpi-value">{{ formatCost(summary.totals.cost) }}</div>
+          <div class="kpi-value">{{ summaryLoaded ? formatCost(summary.totals.cost) : '—' }}</div>
         </div>
       </div>
       <div class="kpi-footnote">
@@ -59,7 +62,10 @@
           <span class="card-sub">当月累计</span>
         </div>
       </template>
-      <template v-if="summary.quota.tokens_limit > 0">
+      <template v-if="!summaryLoaded">
+        <div class="quota-loading">—</div>
+      </template>
+      <template v-else-if="summary.quota.tokens_limit > 0">
         <div class="quota-numbers">
           <span>已用 {{ formatInt(summary.quota.tokens_used) }}</span>
           <span>剩余 {{ formatInt(summary.quota.tokens_left) }}</span>
@@ -277,14 +283,15 @@
         />
       </div>
     </el-card>
+    </template>
   </div>
 
-  <!-- 无权限页 -->
+  <!-- 无权限页（canView=false） -->
   <el-empty v-else description="当前角色无权查看用量" class="no-perm" />
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   getUsageSummary,
@@ -305,6 +312,27 @@ import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const canView = computed(() => canForRole(auth.role ?? 'viewer', 'usage.view'))
+
+// 首屏状态标记：summary 首次成功返回后 skeleton → 真实数据
+const summaryLoaded = ref(false)
+const forbidden = ref(false)
+let loadAllInFlight = false
+
+function isApi403(err: unknown): boolean {
+  const code = (err as { code?: number | string } | null | undefined)?.code
+  return code === 403 || code === '403'
+}
+
+async function loadAllGuarded() {
+  if (loadAllInFlight) return
+  loadAllInFlight = true
+  forbidden.value = false
+  try {
+    await Promise.all([loadSummary(), loadTrend(), loadTasks()])
+  } finally {
+    loadAllInFlight = false
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Label maps
@@ -382,10 +410,15 @@ async function loadSummary() {
   try {
     const res = await getUsageSummary(selectedPeriod.value || undefined)
     Object.assign(summary, res)
+    summaryLoaded.value = true
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载汇总失败'
-    ElMessage.error(msg)
-    Object.assign(summary, emptySummary())
+    if (isApi403(err)) {
+      forbidden.value = true
+    } else {
+      const msg = err instanceof Error ? err.message : '加载汇总失败'
+      ElMessage.error(msg)
+      Object.assign(summary, emptySummary())
+    }
   } finally {
     summaryLoading.value = false
   }
@@ -404,16 +437,20 @@ async function loadTrend() {
     const res = await getUsageTrend(trendDays.value)
     Object.assign(trend, res)
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载趋势失败'
-    ElMessage.error(msg)
-    trend.points = []
+    if (isApi403(err)) {
+      forbidden.value = true
+    } else {
+      const msg = err instanceof Error ? err.message : '加载趋势失败'
+      ElMessage.error(msg)
+      trend.points = []
+    }
   } finally {
     trendLoading.value = false
   }
 }
 
 async function loadAll() {
-  await Promise.all([loadSummary(), loadTrend(), loadTasks()])
+  await loadAllGuarded()
 }
 
 // ---------------------------------------------------------------------------
@@ -446,10 +483,14 @@ async function loadTasks() {
     const res = await getUsageTasks(query)
     Object.assign(tasks, res)
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载明细失败'
-    ElMessage.error(msg)
-    tasks.items = []
-    tasks.total = 0
+    if (isApi403(err)) {
+      forbidden.value = true
+    } else {
+      const msg = err instanceof Error ? err.message : '加载明细失败'
+      ElMessage.error(msg)
+      tasks.items = []
+      tasks.total = 0
+    }
   } finally {
     tasksLoading.value = false
   }
@@ -550,12 +591,19 @@ const dateTicks = computed(() => {
 })
 
 // ---------------------------------------------------------------------------
-// init — watch + immediate 覆盖 auth.role 异步就绪后才触发首屏加载的场景：
-// onMounted 时 auth.role 可能还是 null → 兜底 'viewer' → canView=false → 直接 return，
-// 等 me() 把 role 填成 owner 后 onMounted 不会重跑；watch 则会在 canView 变 true 时触发一次。
+// init — 首屏不再等 role：有 token 就立即并发三个 usage 请求。
+// watch(canView) 保留为兜底（auth.role 从 null 变为 owner 时补触发一次），
+// 通过 summaryLoaded + loadAllInFlight 防重复。
+onMounted(() => {
+  if (auth.isLoggedIn) {
+    loadAllGuarded()
+  }
+})
+
 watch(canView, (v) => {
   if (!v) return
-  loadAll()
+  if (summaryLoaded.value || loadAllInFlight) return // 防重复：onMounted 已发 / 正在发
+  loadAllGuarded()
 }, { immediate: true })
 </script>
 
@@ -630,6 +678,14 @@ watch(canView, (v) => {
   text-align: center;
   color: var(--el-text-color-secondary);
   font-size: 13px;
+  padding: 20px 0;
+}
+
+.quota-loading {
+  text-align: center;
+  color: var(--el-text-color-placeholder);
+  font-size: 22px;
+  font-weight: 600;
   padding: 20px 0;
 }
 

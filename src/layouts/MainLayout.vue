@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Menu as IconMenu,
   User as IconUser,
@@ -48,7 +48,11 @@ const visibleNav = computed(() => {
 onMounted(async () => {
   try {
     await auth.me()
-    await auth.fetchTenants()
+    // fire-and-forget：租户列表不阻塞首屏；me() 已让权限就绪
+    void auth.fetchTenants().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : '加载企业列表失败'
+      ElMessage.warning(msg)
+    })
   } catch {
     // HTTP interceptor handles 401 -> redirect
   }
