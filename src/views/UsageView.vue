@@ -81,6 +81,51 @@
       <div v-else class="quota-unset">未设置额度</div>
     </el-card>
 
+    <!-- 计费客户 -->
+    <el-card shadow="never" class="billing-card">
+      <template #header>
+        <div class="card-header">
+          <span>计费客户</span>
+          <span v-if="summaryLoaded && summary.billing?.over_limit" class="over-limit-badge">超档</span>
+        </div>
+      </template>
+      <template v-if="!summaryLoaded || !summary.billing">
+        <div class="quota-loading">—</div>
+      </template>
+      <template v-else-if="summary.billing.client_limit > 0">
+        <div class="billing-numbers">
+          <span
+            class="billing-text"
+            :class="{ 'is-over': summary.billing!.over_limit }"
+          >
+            计费客户 {{ formatInt(summary.billing.client_used) }} / {{ formatInt(summary.billing.client_limit) }} 户
+          </span>
+          <span v-if="summary.billing.over_limit" class="over-limit-tip">
+            已超档 {{ formatInt(summary.billing.over_count) }} 户，将按签约单价补差
+          </span>
+        </div>
+        <el-progress
+          :percentage="clientUsedPct"
+          :color="summary.billing.over_limit ? '#F56C6C' : '#409EFF'"
+          :stroke-width="6"
+          :show-text="false"
+        />
+      </template>
+      <template v-else>
+        <div class="billing-numbers">
+          <span
+            class="billing-text"
+            :class="{ 'is-over': summary.billing.over_limit }"
+          >
+            计费客户 {{ formatInt(summary.billing.client_used) }} 户（未设置上限）
+          </span>
+          <span v-if="summary.billing.over_limit" class="over-limit-tip">
+            已超档 {{ formatInt(summary.billing.over_count) }} 户，将按签约单价补差
+          </span>
+        </div>
+      </template>
+    </el-card>
+
     <!-- 趋势图 -->
     <el-card shadow="never" class="trend-card">
       <template #header>
@@ -513,6 +558,12 @@ const quotaProgressColor = computed(() => {
   return '#67C23A'
 })
 
+const clientUsedPct = computed(() => {
+  const b = summary.billing
+  if (!b || b.client_limit <= 0) return 0
+  return Math.min(100, (b.client_used / b.client_limit) * 100)
+})
+
 // ---------------------------------------------------------------------------
 // 格式化
 // ---------------------------------------------------------------------------
@@ -618,6 +669,7 @@ watch(canView, (v) => {
 .filter-card,
 .kpi-card,
 .quota-card,
+.billing-card,
 .trend-card,
 .group-card,
 .detail-card {
@@ -687,6 +739,40 @@ watch(canView, (v) => {
   font-size: 22px;
   font-weight: 600;
   padding: 20px 0;
+}
+
+/* 计费客户 */
+.billing-numbers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  margin-bottom: 10px;
+  gap: 12px;
+}
+
+.billing-text {
+  font-weight: 500;
+}
+
+.billing-text.is-over {
+  color: var(--el-color-danger);
+}
+
+.over-limit-tip {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.over-limit-badge {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* 趋势 */

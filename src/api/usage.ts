@@ -38,12 +38,21 @@ export interface UsageQuota {
   used_pct: number
 }
 
+export interface UsageBilling {
+  client_used: number
+  client_limit: number
+  over_limit: boolean
+  over_count: number
+}
+
 export interface UsageSummary {
   period: string
   totals: UsageTotals
   by_type: UsageByTypeRow[]
   by_member: UsageByMemberRow[]
   quota: UsageQuota
+  /** 旧部署未返回此字段，调用方需判空 */
+  billing?: UsageBilling
 }
 
 // ---------------------------------------------------------------------------
