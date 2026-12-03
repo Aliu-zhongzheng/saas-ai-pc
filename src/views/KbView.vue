@@ -468,7 +468,7 @@ async function submitUpload() {
   let payload: KbCreatePayload
   if (uploadForm.doc_type === 'file') {
     if (!pickedFile.value) {
-      ElMessage.warning('请先选择 .txt / .md 文件')
+      ElMessage.warning('请先选择 .txt / .md / .docx / .pdf 文件')
       return
     }
     payload = {
