@@ -87,6 +87,9 @@
           <span v-if="pendingFiles.length > 0" class="pending-tip">
             已选 {{ pendingFiles.length }} 个文件
           </span>
+          <span class="upload-hint">
+            一张图片只放一张发票；定额发票（大写金额）只能识别票号与开票方，金额需人工补录
+          </span>
           <el-button
             type="primary"
             :disabled="pendingFiles.length === 0"
@@ -769,6 +772,13 @@ onMounted(() => {
 .pending-tip {
   font-size: 13px;
   color: var(--el-text-color-secondary);
+}
+
+.upload-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  max-width: 360px;
+  line-height: 1.4;
 }
 
 .file-cell {

@@ -87,7 +87,17 @@
               />
             </el-descriptions-item>
             <el-descriptions-item label="开票日期">{{ fmtDate(parse?.invoice_date) }}</el-descriptions-item>
-            <el-descriptions-item label="金额（不含税）">{{ fmtAmount(parse?.amount) }}</el-descriptions-item>
+            <el-descriptions-item label="金额（不含税）">
+              <span>{{ fmtAmount(parse?.amount) }}</span>
+              <el-alert
+                v-if="amountMissing"
+                type="warning"
+                :closable="false"
+                show-icon
+                title="金额未识别，需人工补录后入账（定额发票票面为大写金额，OCR 读不出数字金额）"
+                class="invoice-warning"
+              />
+            </el-descriptions-item>
             <el-descriptions-item label="税额">{{ fmtAmount(parse?.tax_amount) }}</el-descriptions-item>
             <el-descriptions-item label="税率">{{ fmtTaxRate(parse?.tax_rate) }}</el-descriptions-item>
             <el-descriptions-item label="对方单位">{{ nvl(parse?.counterparty) }}</el-descriptions-item>
@@ -290,6 +300,17 @@ const blobUrl = ref<string | null>(null)
 // ---------------------------------------------------------------------------
 const currentFile = computed(() => current.value)
 const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
+
+// RISK-010: 定额发票（壹佰元整 / 伍拾元整）票面只有大写金额，OCR 只能给出金额 null。
+// 只要「已解析」且票号在、金额缺，就提示人工补录，避免会计误以为系统漏抓。
+const amountMissing = computed(() => {
+  const status = current.value?.status
+  const p = parse.value
+  if (!p) return false
+  if (status !== 3 && status !== 5) return false
+  if (!p.invoice_no) return false
+  return p.amount === null || p.amount === undefined
+})
 const reviewedAtText = computed(() => {
   return formatDateTime(current.value?.reviewed_at)
 })
