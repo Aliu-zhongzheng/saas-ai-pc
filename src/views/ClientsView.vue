@@ -76,7 +76,7 @@
         </el-table-column>
         <el-table-column label="负责人" width="100">
           <template #default="{ row }">
-            {{ row.owner_member_id ?? '-' }}
+            {{ row.manager_name ?? row.owner_name ?? '—' }}
           </template>
         </el-table-column>
         <el-table-column label="月费" width="110">
