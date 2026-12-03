@@ -146,7 +146,7 @@
               </template>
             </el-table-column>
             <template #empty>
-              <el-empty description="还没有知识文档，先上传一份 .txt / .md，或直接录入问答对" />
+              <el-empty description="还没有知识文档，先上传 .txt / .md / .docx / .pdf，或直接录入问答对" />
             </template>
           </el-table>
 
@@ -199,13 +199,13 @@
               :auto-upload="false"
               :limit="1"
               :show-file-list="false"
-              accept=".txt,.md"
+              accept=".txt,.md,.docx,.pdf"
               :on-change="onFileChange"
               :on-exceed="onFileExceed"
             >
-              <el-button>选择 .txt / .md</el-button>
+              <el-button>选择 .txt / .md / .docx / .pdf</el-button>
             </el-upload>
-            <span class="hint">{{ pickedFileName || '仅支持纯文本与 Markdown' }}</span>
+            <span class="hint">{{ pickedFileName || '支持 .txt / .md / .docx / .pdf，单文件 5MB 以内；扫描件请先转成可复制的文本' }}</span>
           </el-form-item>
         </template>
 
