@@ -106,6 +106,21 @@
             <el-descriptions-item label="解析来源">{{ nvl(parse?.source) }}</el-descriptions-item>
           </el-descriptions>
 
+          <!-- 解析结论（失败态专属提示区，按 error_code 分支） -->
+          <el-alert
+            v-if="current?.status === 4 && parseErrorCode !== null"
+            :type="CONCLUSION_ALERT_TYPE"
+            :closable="false"
+            show-icon
+            :title="CONCLUSION_TITLE"
+            :description="CONCLUSION_DESC"
+            class="conclusion-alert"
+          />
+          <div
+            v-if="current?.status === 4 && parseErrorCode !== null && parseErrorDetail"
+            class="conclusion-detail"
+          >{{ parseErrorDetail }}</div>
+
           <!-- 勾稽诊断 -->
           <div class="panel-title">勾稽诊断</div>
           <div v-if="checks.length === 0" class="empty-hint">无勾稽记录</div>
@@ -300,6 +315,71 @@ const blobUrl = ref<string | null>(null)
 // ---------------------------------------------------------------------------
 const currentFile = computed(() => current.value)
 const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
+
+// ---------------------------------------------------------------------------
+// 解析结论分支 —— 按 parse.error_code 渲染不同提示
+// ---------------------------------------------------------------------------
+const parseErrorCode = computed<number | null>(() => parse.value?.error_code ?? null)
+
+// error_message 截断：一行 60 字省略，作为 alert 下方灰色小字补充。
+// 仅 error_code 不在已知分支（CONCLUSION_MAP）且有 error_message 时才显示，
+// 命中四个已知码时一律不显示，避免与 alert 正文重复。
+const parseErrorDetail = computed<string | null>(() => {
+  const code = parseErrorCode.value
+  if (code === null) return null
+  if (CONCLUSION_MAP[code]) return null
+  const msg = parse.value?.error_message
+  if (!msg) return null
+  return msg.length > 60 ? msg.slice(0, 60) + '…' : msg
+})
+
+interface ConclusionConfig {
+  alertType: 'info' | 'warning' | 'error'
+  title: string
+  desc: string
+}
+
+const CONCLUSION_MAP: Record<number, ConclusionConfig> = {
+  // 非发票
+  50009: {
+    alertType: 'info',
+    title: '该文件不是中国境内增值税发票',
+    desc: '这张图没有被识别为中国境内增值税发票，因此没有提取字段。若你确认它确实是发票（例如版式特殊、拍照角度偏），请点右下角「重新解析」再试一次。',
+  },
+  // 未识别
+  50010: {
+    alertType: 'warning',
+    title: '未识别到票据字段',
+    desc: '图片里的票据信息没有被读出来，常见原因是模糊、反光、截断或一张图里有多张票。建议换更清晰的正拍图后重新解析；急用的话可先手工录入票号与金额。',
+  },
+  // 输出截断
+  50006: {
+    alertType: 'warning',
+    title: '单次识别容量不足',
+    desc: '这张图的票据内容超出单次识别上限，建议裁剪到单张发票后重新上传。',
+  },
+  // 提供者/服务端错误
+  50001: {
+    alertType: 'warning',
+    title: '识别服务暂时不可用',
+    desc: '属于服务侧临时问题，请稍后点「重新解析」重试；连续失败可联系客服。',
+  },
+}
+
+const CONCLUSION_ALERT_TYPE = computed<'info' | 'warning' | 'error'>(() => {
+  const cfg = CONCLUSION_MAP[parseErrorCode.value ?? -1]
+  return cfg?.alertType ?? 'warning'
+})
+
+const CONCLUSION_TITLE = computed<string>(() => {
+  const cfg = CONCLUSION_MAP[parseErrorCode.value ?? -1]
+  return cfg?.title ?? '解析失败'
+})
+
+const CONCLUSION_DESC = computed<string>(() => {
+  const cfg = CONCLUSION_MAP[parseErrorCode.value ?? -1]
+  return cfg?.desc ?? '解析未成功完成，请稍后重试。'
+})
 
 // RISK-010: 定额发票（壹佰元整 / 伍拾元整）票面只有大写金额，OCR 只能给出金额 null。
 // 只要「已解析」且票号在、金额缺，就提示人工补录，避免会计误以为系统漏抓。
@@ -646,6 +726,17 @@ async function handleFlagReview(f: RiskFlag, status: 2 | 3) {
 
 .invoice-warning {
   margin-top: 6px;
+}
+
+.conclusion-alert {
+  margin-top: 8px;
+}
+
+.conclusion-detail {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.5;
 }
 
 .mono-break {

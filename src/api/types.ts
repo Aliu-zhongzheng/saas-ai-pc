@@ -132,6 +132,7 @@ export interface DocumentParse {
   item_name: string | null
   ocr_confidence: number | null
   error_message: string | null
+  error_code: number | null
   checks: IntegrityCheck[]
   source: string | null
   parser_version: string | null
