@@ -52,75 +52,79 @@
         </div>
       </div>
 
-      <el-table
-        :data="items"
-        v-loading="listLoading"
-        row-key="id"
-        empty-text="还没有客户档案，先建一个再上传票据"
-      >
-        <el-table-column prop="name" label="客户名称" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="credit_code" label="统一社会信用代码" width="200">
-          <template #default="{ row }">
-            {{ row.credit_code ?? '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="纳税人类型" width="120">
-          <template #default="{ row }">
-            {{ row.taxpayer_type === 2 ? '一般纳税人' : '小规模' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="会计准则" width="110">
-          <template #default="{ row }">
-            {{ row.accounting_standard === 2 ? '企业' : '小企业' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="负责人" width="100">
-          <template #default="{ row }">
-            {{ row.manager_name ?? row.owner_name ?? '—' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="月费" width="110">
-          <template #default="{ row }">
-            {{ row.monthly_fee != null ? `¥${Number(row.monthly_fee).toFixed(2)}` : '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="服务起止" width="220">
-          <template #default="{ row }">
-            {{ row.service_start_date ?? '-' }} ~ {{ row.service_end_date ?? '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="STATUS_TAG_TYPE[row.status]" effect="light">
-              {{ STATUS_LABELS[row.status] ?? row.status }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="canManage"
-          label="操作"
-          width="160"
-          fixed="right"
+      <div class="table-scroll-wrap">
+        <el-table
+          :data="items"
+          v-loading="listLoading"
+          row-key="id"
+          empty-text="还没有客户档案，先建一个再上传票据"
+          style="width: 100%"
+          :style="{ minWidth: wide ? '1320px' : '1100px' }"
         >
-          <template #default="{ row }">
-            <el-button type="primary" link size="small" :loading="editingId === row.id" @click="handleEdit(row)">
-              编辑
-            </el-button>
-            <el-popconfirm
-              title="确认停服？停服后该客户的历史票据会保留，且不可新建同名客户（信用代码全局唯一）。"
-              confirm-button-text="确认停服"
-              cancel-button-text="取消"
-              confirm-button-type="danger"
-              :loading="deletingId === row.id"
-              @confirm="handleDelete(row)"
-            >
-              <template #reference>
-                <el-button type="danger" link size="small" :loading="deletingId === row.id">停服</el-button>
-              </template>
-            </el-popconfirm>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table-column prop="name" label="客户名称" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="credit_code" label="统一社会信用代码" width="200">
+            <template #default="{ row }">
+              {{ row.credit_code ?? '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="纳税人类型" width="120">
+            <template #default="{ row }">
+              {{ row.taxpayer_type === 2 ? '一般纳税人' : '小规模' }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="wide" label="会计准则" width="110">
+            <template #default="{ row }">
+              {{ row.accounting_standard === 2 ? '企业' : '小企业' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="负责人" width="100">
+            <template #default="{ row }">
+              {{ row.manager_name ?? row.owner_name ?? '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column v-if="wide" label="月费" width="110">
+            <template #default="{ row }">
+              {{ row.monthly_fee != null ? `¥${Number(row.monthly_fee).toFixed(2)}` : '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="服务起止" width="220">
+            <template #default="{ row }">
+              {{ row.service_start_date ?? '-' }} ~ {{ row.service_end_date ?? '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="STATUS_TAG_TYPE[row.status]" effect="light">
+                {{ STATUS_LABELS[row.status] ?? row.status }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="canManage"
+            label="操作"
+            width="160"
+            :fixed="wide ? 'right' : false"
+          >
+            <template #default="{ row }">
+              <el-button type="primary" link size="small" :loading="editingId === row.id" @click="handleEdit(row)">
+                编辑
+              </el-button>
+              <el-popconfirm
+                title="确认停服？停服后该客户的历史票据会保留，且不可新建同名客户（信用代码全局唯一）。"
+                confirm-button-text="确认停服"
+                cancel-button-text="取消"
+                confirm-button-type="danger"
+                :loading="deletingId === row.id"
+                @confirm="handleDelete(row)"
+              >
+                <template #reference>
+                  <el-button type="danger" link size="small" :loading="deletingId === row.id">停服</el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
 
       <!-- 分页 -->
       <div class="pagination-bar">
@@ -243,7 +247,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
@@ -578,11 +582,40 @@ function resetDialog() {
 }
 
 // ---------------------------------------------------------------------------
-// init
+// Init + narrow-screen adaptive layout
 // ---------------------------------------------------------------------------
 
+// 窄屏判定：< 1280px 视为窄屏，此时让操作列失去 fixed 随表滚动，
+// 同时隐藏信息密度最低的两列，避免固定列浮盖正文。
+const wide = ref(true)
+
+function applyWide(mq: MediaQueryList | MediaQueryListEvent) {
+  wide.value = mq.matches
+}
+
+let mediaQueryList: MediaQueryList | null = null
+
 onMounted(() => {
+  mediaQueryList = window.matchMedia('(min-width: 1280px)')
+  applyWide(mediaQueryList)
+  // 兼容老浏览器：有 addEventListener 就用它，否则 fallback 到 addListener
+  if (typeof mediaQueryList.addEventListener === 'function') {
+    mediaQueryList.addEventListener('change', applyWide)
+  } else if (typeof mediaQueryList.addListener === 'function') {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    mediaQueryList.addListener(applyWide)
+  }
   loadList()
+})
+
+onBeforeUnmount(() => {
+  if (!mediaQueryList) return
+  if (typeof mediaQueryList.removeEventListener === 'function') {
+    mediaQueryList.removeEventListener('change', applyWide)
+  } else if (typeof mediaQueryList.removeListener === 'function') {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    mediaQueryList.removeListener(applyWide)
+  }
 })
 </script>
 
@@ -625,6 +658,10 @@ onMounted(() => {
 .toolbar-right {
   display: flex;
   gap: 8px;
+}
+
+.table-scroll-wrap {
+  overflow-x: auto;
 }
 
 .pagination-bar {
