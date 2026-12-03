@@ -166,6 +166,7 @@ export type RiskFlagStatus = 1 | 2 | 3
 export interface RiskFlag {
   id: number
   rule_code: string
+  rule_name?: string | null
   severity: number
   source: number | null
   matched_field: string | null

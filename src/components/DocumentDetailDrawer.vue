@@ -150,7 +150,7 @@
             <div v-for="f in flags" :key="f.id" class="risk-item">
               <div class="risk-head">
                 <el-tag :type="severityTag(f.severity)" size="small">{{ f.severity }} 级</el-tag>
-                <span class="risk-rule">{{ f.rule_code }}</span>
+                <span class="risk-rule">{{ f.rule_name || f.rule_code }}</span>
                 <el-tag :type="FLAG_STATUS_TAG[f.status]" size="small">{{ FLAG_STATUS_TEXT[f.status] }}</el-tag>
               </div>
               <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
