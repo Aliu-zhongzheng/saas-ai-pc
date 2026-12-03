@@ -190,6 +190,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { getTenant, type TenantDetail } from '@/api/tenant'
+import { errorText } from '@/utils/errorText'
 
 // ---------------------------------------------------------------------------
 // 状态
@@ -205,7 +206,7 @@ async function load() {
   try {
     tenant.value = await getTenant()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载租户信息失败'
+    const msg = errorText(err, '加载租户信息失败')
     errorMsg.value = msg
   } finally {
     loading.value = false

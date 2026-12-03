@@ -303,6 +303,7 @@ import {
 } from '../api/documents'
 import type { DocumentItem, ExportPayload, UploadItemStatus, UploadSummary } from '../api/types'
 import { resolveUploadHint } from '../utils/uploadHint'
+import { errorText } from '../utils/errorText'
 import type { UploadFile } from 'element-plus'
 import DocumentDetailDrawer from '../components/DocumentDetailDrawer.vue'
 import { canForRole } from '../constants/permissions'
@@ -427,7 +428,7 @@ async function loadClients() {
     const res = await listClients(200)
     clientOptions.value = res.items ?? []
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载客户失败'
+    const msg = errorText(err, '加载客户失败')
     ElMessage.error(msg)
   } finally {
     clientsLoading.value = false
@@ -461,7 +462,7 @@ async function loadList() {
     items.value = res.items ?? []
     pagination.total = res.total ?? 0
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载列表失败'
+    const msg = errorText(err, '加载列表失败')
     ElMessage.error(msg)
   } finally {
     listLoading.value = false
@@ -547,7 +548,7 @@ async function handleStartUpload() {
     pendingFiles.value = []
     openUploadDialog(summary)
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '上传失败'
+    const msg = errorText(err, '上传失败')
     ElMessage.error(msg)
   } finally {
     uploading.value = false
@@ -632,7 +633,7 @@ async function handleBatchParse() {
     selection.value = []
     loadList()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '批量解析失败'
+    const msg = errorText(err, '批量解析失败')
     ElMessage.error(msg)
   } finally {
     parsing.value = false
@@ -653,7 +654,7 @@ async function handleParseOne(row: SlotRow) {
     ElMessage.success('已提交解析')
     loadList()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '解析失败'
+    const msg = errorText(err, '解析失败')
     ElMessage.error(msg)
   } finally {
     parsingOne.value = null

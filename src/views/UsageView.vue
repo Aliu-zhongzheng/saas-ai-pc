@@ -350,6 +350,7 @@ import {
 } from '../api/usage'
 import { canForRole } from '../constants/permissions'
 import { useAuthStore } from '../stores/auth'
+import { errorText } from '../utils/errorText'
 
 // ---------------------------------------------------------------------------
 // Permissions
@@ -460,7 +461,7 @@ async function loadSummary() {
     if (isApi403(err)) {
       forbidden.value = true
     } else {
-      const msg = err instanceof Error ? err.message : '加载汇总失败'
+      const msg = errorText(err, '加载汇总失败')
       ElMessage.error(msg)
       Object.assign(summary, emptySummary())
     }
@@ -485,7 +486,7 @@ async function loadTrend() {
     if (isApi403(err)) {
       forbidden.value = true
     } else {
-      const msg = err instanceof Error ? err.message : '加载趋势失败'
+      const msg = errorText(err, '加载趋势失败')
       ElMessage.error(msg)
       trend.points = []
     }
@@ -531,7 +532,7 @@ async function loadTasks() {
     if (isApi403(err)) {
       forbidden.value = true
     } else {
-      const msg = err instanceof Error ? err.message : '加载明细失败'
+      const msg = errorText(err, '加载明细失败')
       ElMessage.error(msg)
       tasks.items = []
       tasks.total = 0

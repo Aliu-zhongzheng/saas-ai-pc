@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { canForRole } from '@/constants/permissions'
 import PlanExpiryBanner from '@/components/PlanExpiryBanner.vue'
+import { errorText } from '@/utils/errorText'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -51,7 +52,7 @@ onMounted(async () => {
     await auth.me()
     // fire-and-forget：租户列表不阻塞首屏；me() 已让权限就绪
     void auth.fetchTenants().catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : '加载企业列表失败'
+      const msg = errorText(err, '加载企业列表失败')
       ElMessage.warning(msg)
     })
   } catch {

@@ -85,7 +85,7 @@ async function handleContact() {
     type="warning"
     closable
     show-icon
-    :title="`试用将于 ${remainDays} 天后到期（${expireLabel}）`"
+    :title="remainDays === 0 ? `试用今天到期（${expireLabel}）` : `试用将于 ${remainDays} 天后到期（${expireLabel}）`"
   >
     <template #default>
       <div class="banner-body">

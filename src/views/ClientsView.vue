@@ -264,6 +264,7 @@ import {
 } from '../api/clients'
 import { canForRole } from '../constants/permissions'
 import { useAuthStore } from '../stores/auth'
+import { errorText } from '../utils/errorText'
 
 // ---------------------------------------------------------------------------
 // Permissions
@@ -313,7 +314,7 @@ async function loadList() {
     items.value = res.items ?? []
     pagination.total = res.total ?? 0
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载列表失败'
+    const msg = errorText(err, '加载列表失败')
     ElMessage.error(msg)
   } finally {
     listLoading.value = false
@@ -358,7 +359,7 @@ async function handleDelete(row: SlotRow) {
     ElMessage.success(`已停服：${name}`)
     loadList()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '停服失败'
+    const msg = errorText(err, '停服失败')
     ElMessage.error(msg)
   } finally {
     deletingId.value = null
@@ -476,7 +477,7 @@ async function handleEdit(row: SlotRow) {
     snapshotForm()
     dialogVisible.value = true
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载客户详情失败'
+    const msg = errorText(err, '加载客户详情失败')
     ElMessage.error(msg)
   } finally {
     editingId.value = null
@@ -562,7 +563,7 @@ async function handleSubmit() {
     dialogVisible.value = false
     loadList()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : (isEditMode.value ? '保存失败' : '创建失败')
+    const msg = errorText(err, isEditMode.value ? '保存失败' : '创建失败')
     ElMessage.error(msg)
   } finally {
     submitting.value = false

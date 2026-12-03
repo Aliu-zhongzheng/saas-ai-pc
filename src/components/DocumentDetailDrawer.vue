@@ -244,6 +244,7 @@ import type {
   IntegrityCheck,
   RiskFlag,
 } from '../api/types'
+import { errorText } from '../utils/errorText'
 
 const auth = useAuthStore()
 const canReview = computed(() => canForRole(auth.role ?? 'viewer', 'document.review'))
@@ -487,7 +488,7 @@ async function loadFile(id: number) {
     const blob = await fetchDocumentFile(id)
     blobUrl.value = URL.createObjectURL(blob)
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载原件失败'
+    const msg = errorText(err, '加载原件失败')
     ElMessage.error(msg)
   } finally {
     fileLoading.value = false
@@ -532,7 +533,7 @@ async function loadDetail(id: number) {
     // 原件
     await loadFile(id)
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '加载详情失败'
+    const msg = errorText(err, '加载详情失败')
     ElMessage.error(msg)
   } finally {
     loading.value = false
@@ -576,7 +577,7 @@ async function handleReview() {
     emit('reviewed')
     handleClose()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '复核失败'
+    const msg = errorText(err, '复核失败')
     ElMessage.error(msg)
   } finally {
     reviewing.value = false
@@ -593,7 +594,7 @@ async function handleReparse() {
     await loadDetail(current.value.id)
     emit('reviewed') // 复用 reviewed 触发父列表刷新
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '重新解析失败'
+    const msg = errorText(err, '重新解析失败')
     ElMessage.error(msg)
   } finally {
     reparsing.value = false
