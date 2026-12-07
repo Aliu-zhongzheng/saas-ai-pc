@@ -133,7 +133,10 @@
           <template #default="{ row }">
             <div class="file-cell">
               <span class="file-name">{{ row.file_name }}</span>
-              <span class="file-ext">.{{ row.file_ext }}</span>
+              <span
+                v-if="row.file_ext && !String(row.file_name ?? '').toLowerCase().endsWith('.' + String(row.file_ext).toLowerCase())"
+                class="file-ext"
+              >.{{ row.file_ext }}</span>
             </div>
           </template>
         </el-table-column>
