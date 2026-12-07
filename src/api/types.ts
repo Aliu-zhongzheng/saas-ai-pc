@@ -79,6 +79,7 @@ export interface DocumentItem {
   source: string
   status: DocumentStatus
   risk_level: number
+  missing_fields?: string[] | null
   invoice_no: string | null
   created_at: string
   reviewed_at?: string | null

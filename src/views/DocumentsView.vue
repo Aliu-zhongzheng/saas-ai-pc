@@ -163,6 +163,9 @@
             <el-tag v-if="row.risk_level > 0" :type="RISK_TAG_TYPE[row.risk_level]" effect="light">
               {{ RISK_LABELS[row.risk_level] }}
             </el-tag>
+            <el-tag v-else-if="row.missing_fields && row.missing_fields.length" type="info" effect="plain">
+              待补录
+            </el-tag>
             <span v-else class="muted">无</span>
           </template>
         </el-table-column>

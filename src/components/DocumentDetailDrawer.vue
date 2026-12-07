@@ -136,6 +136,19 @@
             </el-tag>
           </div>
 
+          <!-- 待补录：数据不全，不是风险 -->
+          <template v-if="missingFields.length > 0">
+            <div class="panel-title">待补录</div>
+            <el-alert type="info" :closable="false" show-icon class="invoice-warning">
+              <template #title>
+                {{ missingFields.map((f) => FIELD_LABELS[f] ?? f).join('、') }}未识别，补录后即可入账
+              </template>
+              <template #default>
+                这只影响入账，不影响这张票的风险判断。
+              </template>
+            </el-alert>
+          </template>
+
           <!-- 风险标记 -->
           <div class="panel-title">风险标记</div>
           <el-alert
@@ -316,6 +329,17 @@ const blobUrl = ref<string | null>(null)
 // ---------------------------------------------------------------------------
 const currentFile = computed(() => current.value)
 const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
+
+const missingFields = computed<string[]>(() => {
+  const list = (current.value as any)?.missing_fields
+  return Array.isArray(list) ? list : []
+})
+
+const FIELD_LABELS: Record<string, string> = {
+  amount: '金额',
+  invoice_date: '开票日期',
+  tax_rate: '税率',
+}
 
 // ---------------------------------------------------------------------------
 // 解析结论分支 —— 按 parse.error_code 渲染不同提示
