@@ -79,6 +79,8 @@ export interface DocumentItem {
   source: string
   status: DocumentStatus
   risk_level: number
+  risk_flag_count: number
+  ocr_confidence: number | null
   missing_fields?: string[] | null
   invoice_no: string | null
   created_at: string
@@ -170,6 +172,7 @@ export interface RiskFlag {
   rule_name?: string | null
   severity: number
   source: number | null
+  category: string | null
   matched_field: string | null
   matched_content: string | null
   status: RiskFlagStatus
@@ -189,7 +192,13 @@ export interface RiskFlagReviewResult {
 }
 
 export interface RiskFlagPayload {
-  summary: { risk_level: number; risk_flag_count: number }
+  summary: {
+    risk_level: number
+    risk_flag_count: number
+    flags_by_category: Record<string, number>
+    model_risk: 'ran' | 'skipped' | 'failed' | 'unrecorded' | 'pending' | 'not_run'
+    skip_reason: string | null
+  }
   flags: RiskFlag[]
 }
 

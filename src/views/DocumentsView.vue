@@ -161,7 +161,7 @@
         <el-table-column label="风险" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.risk_level > 0" :type="RISK_TAG_TYPE[row.risk_level]" effect="light">
-              {{ RISK_LABELS[row.risk_level] }}
+              {{ RISK_LABELS[row.risk_level] }}<span v-if="row.risk_flag_count > 1"> · {{ row.risk_flag_count }}</span>
             </el-tag>
             <el-tag v-else-if="row.missing_fields && row.missing_fields.length" type="info" effect="plain">
               待补录

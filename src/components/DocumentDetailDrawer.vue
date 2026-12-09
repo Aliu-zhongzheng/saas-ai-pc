@@ -158,30 +158,69 @@
             show-icon
             title="风险标记加载失败，请刷新后重试"
           />
-          <div v-else-if="!flagsLoaded" class="empty-hint">加载中…</div>
-          <div v-else-if="flags.length > 0">
-            <div v-for="f in flags" :key="f.id" class="risk-item">
-              <div class="risk-head">
-                <el-tag :type="severityTag(f.severity)" size="small">{{ f.severity }} 级</el-tag>
-                <span class="risk-rule">{{ f.rule_name || f.rule_code }}</span>
-                <el-tag :type="FLAG_STATUS_TAG[f.status]" size="small">{{ FLAG_STATUS_TEXT[f.status] }}</el-tag>
-              </div>
-              <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
-              <div class="risk-line"><span class="risk-label">命中内容</span>{{ nvl(f.matched_content) }}</div>
-              <div class="risk-actions">
-                <template v-if="f.status === 1 && canReview">
-                  <el-button size="small" type="primary" :loading="flagBusy === f.id"
-                             @click="handleFlagReview(f, 2)">确认风险</el-button>
-                  <el-button size="small" :loading="flagBusy === f.id"
-                             @click="handleFlagReview(f, 3)">忽略</el-button>
-                </template>
-                <span v-else-if="f.status !== 1" class="risk-handled">
-                  {{ formatDateTime(f.handled_at) }}<template v-if="f.remark"> · {{ f.remark }}</template>
-                </span>
-              </div>
+          <template v-else>
+            <!-- 模型复核状态条：任何情况下都显示 -->
+            <div class="model-risk-bar" :class="modelRiskClass">
+              <el-tag :type="modelRiskTagType" size="small">{{ modelRiskText }}</el-tag>
+              <span class="model-risk-detail">{{ modelRiskDetail }}</span>
             </div>
-          </div>
-          <div v-else class="empty-hint">无风险标记</div>
+
+            <div v-if="!flagsLoaded" class="empty-hint">加载中…</div>
+            <template v-else>
+              <!-- 票据风险 -->
+              <template v-if="invoiceFlags.length">
+                <div class="risk-group-title">票据风险</div>
+                <div v-for="f in invoiceFlags" :key="f.id" class="risk-item">
+                  <div class="risk-head">
+                    <el-tag :type="severityTag(f.severity)" size="small">{{ f.severity }} 级</el-tag>
+                    <span class="risk-rule">{{ f.rule_name || f.rule_code }}</span>
+                    <el-tag :type="FLAG_STATUS_TAG[f.status]" size="small">{{ FLAG_STATUS_TEXT[f.status] }}</el-tag>
+                  </div>
+                  <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
+                  <div class="risk-line"><span class="risk-label">命中内容</span>{{ nvl(f.matched_content) }}</div>
+                  <div class="risk-actions">
+                    <template v-if="f.status === 1 && canReview">
+                      <el-button size="small" type="primary" :loading="flagBusy === f.id"
+                                 @click="handleFlagReview(f, 2)">确认风险</el-button>
+                      <el-button size="small" :loading="flagBusy === f.id"
+                                 @click="handleFlagReview(f, 3)">忽略</el-button>
+                    </template>
+                    <span v-else-if="f.status !== 1" class="risk-handled">
+                      {{ formatDateTime(f.handled_at) }}<template v-if="f.remark"> · {{ f.remark }}</template>
+                    </span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- 识别质量 · 待复核 -->
+              <template v-if="confidenceFlags.length">
+                <div class="risk-group-title">识别质量 · 待复核</div>
+                <div v-for="f in confidenceFlags" :key="f.id" class="risk-item">
+                  <div class="risk-head">
+                    <el-tag :type="severityTag(f.severity)" size="small">{{ f.severity }} 级</el-tag>
+                    <span class="risk-rule">{{ f.rule_name || f.rule_code }}</span>
+                    <el-tag :type="FLAG_STATUS_TAG[f.status]" size="small">{{ FLAG_STATUS_TEXT[f.status] }}</el-tag>
+                  </div>
+                  <div class="risk-line"><span class="risk-label">命中字段</span>{{ nvl(f.matched_field) }}</div>
+                  <div class="risk-line"><span class="risk-label">命中内容</span>{{ nvl(f.matched_content) }}</div>
+                  <div class="risk-actions">
+                    <template v-if="f.status === 1 && canReview">
+                      <el-button size="small" type="primary" :loading="flagBusy === f.id"
+                                 @click="handleFlagReview(f, 2)">确认风险</el-button>
+                      <el-button size="small" :loading="flagBusy === f.id"
+                                 @click="handleFlagReview(f, 3)">忽略</el-button>
+                    </template>
+                    <span v-else-if="f.status !== 1" class="risk-handled">
+                      {{ formatDateTime(f.handled_at) }}<template v-if="f.remark"> · {{ f.remark }}</template>
+                    </span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- 全部为空时的提示 -->
+              <div v-if="!invoiceFlags.length && !confidenceFlags.length" class="empty-hint">无风险标记</div>
+            </template>
+          </template>
 
           <!-- 事件时间线 -->
           <template v-if="events.length > 0">
@@ -256,6 +295,7 @@ import type {
   DocumentUploadEvent,
   IntegrityCheck,
   RiskFlag,
+  RiskFlagPayload,
 } from '../api/types'
 import { errorText } from '../utils/errorText'
 
@@ -306,6 +346,24 @@ const FLAG_STATUS_TAG: Record<number, 'info' | 'danger' | 'primary'> = {
   3: 'primary',
 }
 
+const MODEL_RISK_TEXT = {
+  ran: '模型复核已完成',
+  skipped: '模型复核未启用',
+  failed: '模型复核未完成',
+  unrecorded: '复核状态未记录',
+  pending: '模型复核进行中',
+  not_run: '未启用模型复核',
+} as const
+
+const SKIP_REASON_TEXT = {
+  channel_policy: '隔离通道按策略关闭模型复核，仅有规则引擎结果',
+  provider_error: '模型服务返回错误',
+  provider_crash: '模型服务异常中断',
+  timeout: '模型复核超时',
+  channel_misconfig: 'AI 通道配置错误',
+  canceled: '任务已取消',
+} as const
+
 // ---------------------------------------------------------------------------
 // 内部状态
 // ---------------------------------------------------------------------------
@@ -318,6 +376,7 @@ const current = ref<DocumentItem | null>(null)
 const parse = ref<DocumentParse | null>(null)
 const events = ref<DocumentUploadEvent[]>([])
 const flags = ref<RiskFlag[]>([])
+const summary = ref<RiskFlagPayload['summary'] | null>(null)
 const flagsLoaded = ref(false)
 const flagsError = ref(false)
 const flagBusy = ref<number>(0)
@@ -333,6 +392,58 @@ const checks = computed<IntegrityCheck[]>(() => parse.value?.checks ?? [])
 const missingFields = computed<string[]>(() => {
   const list = (current.value as any)?.missing_fields
   return Array.isArray(list) ? list : []
+})
+
+// ---------------------------------------------------------------------------
+// 风险标记分组（category === 'confidence' 归识别质量，其余含 null 归票据风险）
+// ---------------------------------------------------------------------------
+const invoiceFlags = computed(() =>
+  flags.value.filter((f) => f.category !== 'confidence'),
+)
+const confidenceFlags = computed(() =>
+  flags.value.filter((f) => f.category === 'confidence'),
+)
+
+// ---------------------------------------------------------------------------
+// 模型复核状态条
+// ---------------------------------------------------------------------------
+type ModelRiskKey = NonNullable<RiskFlagPayload['summary']>['model_risk']
+
+const modelRisk = computed<ModelRiskKey>(() => summary.value?.model_risk ?? 'not_run')
+const skipReason = computed<string | null>(() => summary.value?.skip_reason ?? null)
+
+const modelRiskText = computed<string>(() => MODEL_RISK_TEXT[modelRisk.value])
+
+const modelRiskDetail = computed<string>(() => {
+  switch (modelRisk.value) {
+    case 'ran':
+      return flags.value.length === 0 ? '未发现风险标记' : `共命中 ${flags.value.length} 条`
+    case 'skipped':
+      return SKIP_REASON_TEXT.channel_policy
+    case 'failed':
+      return (skipReason.value && SKIP_REASON_TEXT[skipReason.value as keyof typeof SKIP_REASON_TEXT]) ?? '原因未记录'
+    case 'unrecorded':
+      return '该任务早于状态记录上线，无法判断是否复核过'
+    case 'pending':
+      return '任务已提交，稍后自动刷新'
+    case 'not_run':
+      return '该单据未触发过模型辅助复核'
+  }
+})
+
+const modelRiskTagType = computed<'success' | 'info' | 'warning'>(() => {
+  switch (modelRisk.value) {
+    case 'ran':
+      return 'success'
+    case 'failed':
+      return 'warning'
+    default:
+      return 'info'
+  }
+})
+
+const modelRiskClass = computed<string>(() => {
+  return `model-risk-bar model-risk-${modelRisk.value}`
 })
 
 const FIELD_LABELS: Record<string, string> = {
@@ -545,10 +656,12 @@ async function loadDetail(id: number) {
     // 风险标记独立请求（不阻塞主详情展示）
     listRiskFlags(id)
       .then((r) => {
+        summary.value = r.summary ?? null
         flags.value = r.flags ?? []
         flagsLoaded.value = true
       })
       .catch(() => {
+        summary.value = null
         flags.value = []
         flagsError.value = true
         flagsLoaded.value = true
@@ -809,6 +922,49 @@ async function handleFlagReview(f: RiskFlag, status: 2 | 3) {
 .risk-handled {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.model-risk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.model-risk-bar.model-risk-ran {
+  background: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-5);
+}
+
+.model-risk-bar.model-risk-failed {
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-5);
+}
+
+.model-risk-bar.model-risk-skipped,
+.model-risk-bar.model-risk-unrecorded,
+.model-risk-bar.model-risk-pending,
+.model-risk-bar.model-risk-not_run {
+  background: var(--el-color-info-light-9);
+  border: 1px solid var(--el-color-info-light-5);
+}
+
+.model-risk-detail {
+  color: var(--el-text-color-regular);
+}
+
+.risk-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  padding: 6px 0 4px 8px;
+  margin-bottom: 4px;
+  border-left: 2px solid var(--el-border-color);
+  letter-spacing: 0.5px;
 }
 
 .drawer-footer {
